@@ -322,10 +322,11 @@ function focusAgain(sel) {
 }
 
 registerActions('change', {
-  // The guild whose message Daily Messages shows (saved with the server)
+  // The guild whose message Daily Messages shows, listed first (saved with the server). Allowed on a
+  // view-only link too: it only changes what this viewer sees, never the shared plan.
   'msg-guild': el => {
     const s = activeSrv();
-    if (!s || s.isViewOnly) return;
+    if (!s) return;
     s.msgGuild = el.value;
     save();
     renderAll();

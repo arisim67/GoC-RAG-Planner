@@ -106,6 +106,7 @@ export async function syncFromCloud() {
       // Preserve the view-only lock if a viewer syncs to get your latest changes
       takeVersion(state.servers[existingIdx], 'Before syncing from the cloud');
       sharedSrv.isViewOnly = state.servers[existingIdx].isViewOnly;
+      keepViewerChoices(state.servers[existingIdx], sharedSrv);
       state.servers[existingIdx] = sharedSrv;
     }
 
@@ -127,6 +128,14 @@ export async function syncFromCloud() {
   setTimeout(() => setBtn(originalText, false), 2500);
 }
 
+// A view-only copy is replaced by the cloud's each time the link is opened or synced. Keep the choices
+// that are the viewer's own and not part of the plan: which guild is theirs in Daily Messages.
+function keepViewerChoices(old, fresh) {
+  if (fresh.isViewOnly && old.msgGuild && fresh.guilds?.some(g => g.id === old.msgGuild)) {
+    fresh.msgGuild = old.msgGuild;
+  }
+}
+
 export async function checkUrlForSharedPlan() {
   const params = new URLSearchParams(window.location.search);
   const planId = params.get('plan');
@@ -143,6 +152,7 @@ export async function checkUrlForSharedPlan() {
       // The creator already has it in local storage, so keep it editable
       takeVersion(state.servers[existingIdx], 'Before opening the shared link');
       sharedSrv.isViewOnly = state.servers[existingIdx].isViewOnly;
+      keepViewerChoices(state.servers[existingIdx], sharedSrv);
       state.servers[existingIdx] = sharedSrv;
     } else {
       // It's a new visitor: Lock the UI
