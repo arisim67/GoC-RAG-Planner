@@ -102,9 +102,14 @@ export function setAfterSave(fn) {
   afterSave = fn;
 }
 
+// The servers as this tab last wrote or read them, to notice when another tab has saved since.
+let lastStored = null;
+
 export function save() {
   try {
-    localStorage.setItem('goc_v3', JSON.stringify({ servers: state.servers, activeId: state.activeId }));
+    const data = JSON.stringify({ servers: state.servers, activeId: state.activeId });
+    localStorage.setItem('goc_v3', data);
+    lastStored = data;
     if (afterSave) afterSave();
     const ss = document.getElementById('save-status');
     if (ss) {
@@ -114,7 +119,10 @@ export function save() {
       window.saveTimer = setTimeout(() => {
         const s = activeSrv();
         // Only show "Cloud Linked" once the server has been saved to or synced from the cloud
-        if (s && s.cloudSynced) {
+        if (s && s.cloudSynced && !s.isViewOnly && unsavedToCloud(s)) {
+          ss.innerHTML =
+            '☁️ <b style="color:#6baff5">Cloud Linked</b> &nbsp;·&nbsp; ✓ Saved locally, not in the cloud yet';
+        } else if (s && s.cloudSynced) {
           ss.innerHTML = '☁️ <b style="color:#6baff5">Cloud Linked</b> &nbsp;·&nbsp; ✓ Saved locally';
         } else {
           ss.innerHTML = '✓ Saved to browser';
@@ -128,6 +136,7 @@ export function save() {
 export function load() {
   try {
     const r = localStorage.getItem('goc_v3');
+    lastStored = r;
     if (r) {
       const d = JSON.parse(r);
       state.servers = (d.servers || []).filter(x => !x.isTutorial);
@@ -135,4 +144,78 @@ export function load() {
       if (!state.servers.find(x => x.id === state.activeId)) state.activeId = state.servers[0]?.id || null;
     }
   } catch (e) {}
+}
+
+// Another tab of the planner saved since this one last saved or loaded: take its servers, so this tab
+// never saves an older copy over them. Keeps this tab's own server tab and its tutorial server.
+// Returns true if anything changed.
+export function reloadIfChangedElsewhere() {
+  let r;
+  try {
+    r = localStorage.getItem('goc_v3');
+  } catch (e) {
+    return false;
+  }
+  if (!r || r === lastStored) return false;
+  try {
+    const d = JSON.parse(r);
+    const tutorial = state.servers.filter(x => x.isTutorial);
+    state.servers = (d.servers || []).filter(x => !x.isTutorial).concat(tutorial);
+    if (!state.servers.find(x => x.id === state.activeId)) state.activeId = d.activeId || state.servers[0]?.id || null;
+    lastStored = r;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// ── Cloud copies ──────────────────────────────────────────────────
+// Each cloud save is stamped with the time the cloud stored it (savedAt, set by cloud-worker). A server
+// here remembers which cloud save it matches (cloudSavedAt) and what it looked like then (cloudHash), so
+// the app can tell changes not saved to the cloud yet from a newer cloud copy saved somewhere else.
+
+// Fields about this device rather than the plan: they don't count as a change.
+const LOCAL_ONLY = new Set([
+  'cloudSynced',
+  'cloudSavedAt',
+  'cloudHash',
+  'savedAt',
+  'isViewOnly',
+  'msgGuild',
+  'showMidEvent',
+  'undoPlan',
+  'undoBase',
+]);
+
+export function planHash(srv) {
+  const text = JSON.stringify(srv, function (k, v) {
+    return this === srv && LOCAL_ONLY.has(k) ? undefined : v; // top-level fields only
+  });
+  let h = 2166136261; // FNV-1a
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36) + text.length.toString(36);
+}
+
+// Changed here since it was last saved to or synced from the cloud (unknown for copies from before
+// this was tracked: false).
+export const unsavedToCloud = srv => !!srv.cloudHash && planHash(srv) !== srv.cloudHash;
+
+// This server now matches the cloud save made at savedAt (null if the cloud didn't say).
+export function markCloudCopy(srv, savedAt) {
+  srv.cloudSynced = true;
+  if (savedAt) srv.cloudSavedAt = savedAt;
+  else delete srv.cloudSavedAt;
+  srv.cloudHash = planHash(srv);
+}
+
+// For a copy that is a new server of its own (Make a Copy, a "(moved)" copy): no cloud link.
+export function dropCloudLink(srv) {
+  delete srv.cloudSynced;
+  delete srv.cloudSavedAt;
+  delete srv.cloudHash;
+  delete srv.savedAt;
+  return srv;
 }

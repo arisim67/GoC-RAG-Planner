@@ -2,7 +2,7 @@
 // Entry point: loads saved data, renders the page, starts the tutorial, and connects the page's
 // buttons and fields to their functions (see js/actions.js for how data-action etc. work).
 
-import { state, load, activeSrv, setAfterSave, save, numDays } from './state.js';
+import { state, load, activeSrv, setAfterSave, save, numDays, reloadIfChangedElsewhere } from './state.js';
 
 let messagesBefore = null; // the message view they had before the tutorial's message steps changed it
 let demoCell = null; // the broken move put in for the tutorial's Status step
@@ -374,6 +374,23 @@ setHistoryHooks({ render: renderAll, toast: msg => showToast(msg, false, 2500) }
 document.addEventListener('keydown', handleUndoKeys);
 document.addEventListener('keydown', handleSpotlightKeys);
 setAfterSave(autoVersion);
+
+// The planner open in more than one tab: when another tab saves, this one takes its servers, so it
+// never saves an older copy over them later. Checked again when the tab comes back into view, in case
+// the browser held the notice back while it was asleep. Not while Auto-Optimize is running here: it
+// is about to change a plan in this tab.
+function catchUp() {
+  if (optimizeStatus().running || !reloadIfChangedElsewhere()) return;
+  state.servers.forEach(clearHistory); // undo steps were made on the copies just replaced
+  renderTabs();
+  renderAll();
+}
+window.addEventListener('storage', e => {
+  if (e.key === 'goc_v3') catchUp();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') catchUp();
+});
 setVersionHooks({
   restored: srv => {
     clearHistory(srv); // undo steps belong to the version that was replaced

@@ -223,7 +223,12 @@ The **Declares & Giveaways** table shows what each guild does each day:
 ## Sharing the plan
 
 - **Save to Cloud** saves the plan online and copies a link. Anyone who opens the link sees your plan as a view-only copy. When you make changes, click **Save to Cloud** again; the people you shared it with click **Pull Latest Updates** (or reload the page) to get your new version.
-- **Sync from Cloud** brings the saved online version of this server back to this browser, which is useful when you've been editing from another device. It **replaces** this browser's copy, so anything changed here since the last Save to Cloud is lost. Save first if you're not sure which side is newer.
+- **Sync from Cloud** brings the saved online version of this server back to this browser, which is useful when you've been editing from another device.
+- **Editing from more than one device or tab:** the planner keeps track of which cloud save each copy is based on, so an older copy never quietly replaces a newer one.
+  - **Save to Cloud** warns you if someone saved a newer copy from another device or tab since this one last saved or synced. You can replace it anyway, or cancel and **Sync from Cloud** to look at it first.
+  - Opening the link or **Sync from Cloud** keeps this browser's copy when it has changes that aren't in the cloud yet and the cloud has nothing newer. The header says **Saved locally, not in the cloud yet** until you save.
+  - If both changed, the planner asks which copy you want. Whichever you don't pick is still in **History**.
+  - With the planner open in two tabs, each tab picks up what the other saves, so a tab left open can't save an old copy over your work.
 - **Screenshots** saves unclipped, high-resolution images of the grid and the score and declares tables, bundled in a `.zip` file for sharing on Discord. On phones and tablets, **Share to Apps** sends them straight to Discord or any other app.
 
 ### What the people you share with see

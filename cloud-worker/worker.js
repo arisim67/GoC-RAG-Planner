@@ -2,7 +2,9 @@
 // Cloudflare Worker behind "Save to Cloud". Runs on Cloudflare, not in the browser.
 //
 //   POST /                 save a plan (JSON). An optional `preview` (PNG data URL, 1200×630)
-//                          is stored separately as the plan's link-preview image.
+//                          is stored separately as the plan's link-preview image. Stamps the save
+//                          with savedAt and answers {ok, savedAt}; 409 {savedAt} if the cloud
+//                          already has a newer save than the one the app's copy is based on.
 //   GET  /?plan=<id>       the plan as JSON (used by the app to open and sync plans)
 //   GET  /s/<id>?v=<n>     share link: a tiny page with that plan's preview tags for Discord etc.,
 //                          which sends people straight on to the planner
@@ -96,9 +98,37 @@ export default {
         }
         const preview = data.preview;
         const previewMeta = data.previewMeta || {};
+        const hasBase = 'baseSavedAt' in data;
+        const base = Number(data.baseSavedAt) || 0;
+        const force = data.force === true;
         delete data.preview;
         delete data.previewMeta;
+        delete data.baseSavedAt;
+        delete data.force;
 
+        // Don't let an older copy quietly replace a newer one. The app sends baseSavedAt, the save its
+        // copy is based on; if the cloud has a newer save than that (made from another device or tab),
+        // refuse with 409 and the newer save's time, and the app asks before sending again with force.
+        // (Older versions of the app send no baseSavedAt and save as before.)
+        let prevAt = 0;
+        const prev = await kv(env).get(data.id);
+        if (prev) {
+          try {
+            prevAt = Number(JSON.parse(prev).savedAt) || 0;
+          } catch {
+            /* unreadable: treat as unstamped */
+          }
+        }
+        if (hasBase && !force && prevAt > base) {
+          return new Response(JSON.stringify({ error: 'newer', savedAt: prevAt }), {
+            status: 409,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+
+        // Stamped by the cloud, not the device, so every device compares against the same clock.
+        // Always later than the save it replaces, even if two land in the same millisecond.
+        data.savedAt = Math.max(Date.now(), prevAt + 1);
         await kv(env).put(data.id, JSON.stringify(data), { expirationTtl: TTL });
 
         // A bad or missing image never fails the save; the link just uses the default card.
@@ -109,7 +139,10 @@ export default {
             metadata: { title: clip(previewMeta.title, 200), description: clip(previewMeta.description, 300) },
           });
         }
-        return new Response('Saved', { status: 200, headers: corsHeaders });
+        return new Response(JSON.stringify({ ok: true, savedAt: data.savedAt }), {
+          status: 200,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
       } catch (err) {
         return new Response('Error saving data', { status: 500, headers: corsHeaders });
       }
@@ -175,6 +208,8 @@ export default {
     const data = await kv(env).get(planId);
     if (!data) return new Response('Plan not found', { status: 404, headers: corsHeaders });
 
-    return new Response(data, { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    return new Response(data, {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    });
   },
 };

@@ -101,7 +101,14 @@ function restore(serverId, at) {
   const data = JSON.parse(entry.data);
   const i = state.servers.findIndex(s => s.id === serverId);
   if (i >= 0) {
-    takeVersion(state.servers[i], 'Before restoring'); // so a restore can itself be undone
+    const now = state.servers[i];
+    takeVersion(now, 'Before restoring'); // so a restore can itself be undone
+    // Only the plan goes back in time: which cloud save this device last saw or made stays as it is, so
+    // saving the restored plan to the cloud doesn't warn about a "newer" copy that is really this one's.
+    for (const k of ['cloudSynced', 'cloudSavedAt', 'cloudHash', 'isViewOnly']) {
+      if (k in now) data[k] = now[k];
+      else delete data[k];
+    }
     state.servers[i] = data;
   } else {
     state.servers.push(data); // a deleted server comes back

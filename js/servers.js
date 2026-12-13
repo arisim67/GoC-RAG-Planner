@@ -1,7 +1,7 @@
 // js/servers.js
 // Server tabs: add / switch / rename / duplicate / delete servers, and the tutorial demo server.
 
-import { state, getSrv, save, mkSrv, activeSrv } from './state.js';
+import { state, getSrv, save, mkSrv, activeSrv, dropCloudLink } from './state.js';
 import { closeModal } from './ui.js';
 import { renderTabs, renderAll } from './render.js';
 import { getMapList, getMapData } from './maps/index.js';
@@ -91,7 +91,7 @@ export function ctxDuplicate() {
   const src = getSrv(_ctxSrvId);
   closeTabCtx();
   if (!src) return;
-  const copy = JSON.parse(JSON.stringify(src));
+  const copy = dropCloudLink(JSON.parse(JSON.stringify(src))); // a new server: not the shared one
   copy.id = 's' + Date.now() + '_' + Math.random().toString(36).slice(2);
   copy.name = src.name + ' (copy)';
   const idx = state.servers.findIndex(s => s.id === src.id);
@@ -204,7 +204,7 @@ export function confirmDeleteSrv() {
 export function duplicateCurrentPlan() {
   const src = activeSrv();
   if (!src) return;
-  const copy = JSON.parse(JSON.stringify(src));
+  const copy = dropCloudLink(JSON.parse(JSON.stringify(src))); // a new server: not the shared one
   copy.id = 's' + Date.now() + '_' + Math.random().toString(36).slice(2);
   copy.name = src.name + ' (My Copy)';
   copy.isViewOnly = false; // Unlock the copy!

@@ -3,6 +3,28 @@
 Notable changes to Darkwick Accord (formerly the GoC / Ragnarok Planner), newest first.
 The app is updated continuously rather than in numbered releases, so entries are grouped by date.
 
+## 2026-12-13
+
+### Added
+- **Editing from more than one tab is safe.** The planner now keeps track of which cloud save each copy of a server is based on, so an older copy can never quietly replace a newer one.
+  - **Save to Cloud** warns you if a newer copy was saved from another device or tab since this one last saved or synced, and says when. Replace it anyway, or cancel and use **Sync from Cloud** to look at it first.
+  - Opening a shared link or using **Sync from Cloud** keeps this device's copy when it has changes that aren't in the cloud yet and the cloud has nothing newer. If both changed, the planner asks which copy to keep, and the other one stays in **History**.
+  - The header says **Saved locally, not in the cloud yet** until you save a changed server to the cloud.
+  - With the planner open in more than one tab, each tab picks up what the others save, so a tab left open can't save an old copy over your work.
+  - Behind the scenes, the cloud stamps every save with the time it was stored, refuses a save based on an older copy until you confirm, and is never served from a cache.
+
+### Changed
+- **Auto-Optimize moves towns around as little as possible in Ragnarok.** It now works in two passes: the first makes the spread fair, and the second keeps every guild's castle days, dorm days and points exactly the same while cutting the plan down to as few declares as it can. A guild no longer gives up a town only to take it back later. Fewer moves come before keeping the last day free of declares. A run takes about 10 seconds.
+- **Ragnarok dorm targets balance castle and dorm days.** A guild with an extra castle day gets fewer dorms, unless the guilds without one are already the ones getting an extra point, in which case the dorms are split more evenly. When a spare dorm could go to either of two guilds, it goes to the lower one, so the 1st-place guild, which already gets 1st-place rewards, doesn't take it.
+- **More maps use the game's own artwork** in the Map view: Sea of Poseidon, Badlands and Snowfield, alongside Galaxy Terminal and Wetland.
+- Search results and saved links now show the Darkwick Accord name and castle icon.
+
+### Fixed
+- **On a view-only link, picking Your guild in Daily Messages now moves that guild to the front** and makes it the one **Copy Today's Message** copies. The choice is the viewer's own: it stays when the link is opened again or synced, and doesn't change the shared plan.
+- Guild names on the Final Scores cards no longer wrap onto a second line in screenshots when there's room for them.
+- Restoring a copy from **History** no longer makes the next Save to Cloud warn about a newer copy that is really your own.
+- **Make a Copy** and servers brought over with **Move my servers** as "(moved)" copies are separate servers, no longer tied to the original's cloud link.
+
 ## 2026-11-16
 
 ### Changed

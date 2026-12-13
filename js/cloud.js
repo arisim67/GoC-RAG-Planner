@@ -3,13 +3,14 @@
 // On Cloudflare Pages, functions/index.js gives each shared plan link its own preview.
 
 import { CLOUD_SYNC_URL } from './config.js';
-import { state, activeSrv, save } from './state.js';
-import { renderAll } from './render.js';
+import { state, activeSrv, save, planHash, unsavedToCloud, markCloudCopy } from './state.js';
+import { renderAll, renderTabs } from './render.js';
 import { renderPlanPreview, previewText } from './preview.js';
 import { setBtnLabel } from './icons.js';
 import { isOldSite, newSiteUrl } from './move.js';
 import { takeVersion } from './versions.js';
 import { showNotice } from './stickers.js';
+import { esc, showToast } from './ui.js';
 
 const WORKER_URL = CLOUD_SYNC_URL; // set in js/config.js
 
@@ -32,16 +33,43 @@ export async function publishToCloud() {
     // Link-preview image for Discord etc. If it can't be drawn, the plan still saves.
     const preview = await renderPlanPreview(srv);
     const { title, description } = previewText(srv);
-    const body = preview ? { ...srv, preview, previewMeta: { title, description } } : srv;
+    const { cloudSavedAt, cloudHash, savedAt: _s, ...plan } = srv;
+    // baseSavedAt: the cloud save this copy is based on. The cloud refuses (409) if a newer one has been
+    // saved since, from another device or tab, unless force says to replace it anyway.
+    const body = { ...plan, baseSavedAt: cloudSavedAt || 0 };
+    if (preview) Object.assign(body, { preview, previewMeta: { title, description } });
+    const send = force =>
+      fetch(WORKER_URL, {
+        method: 'POST',
+        body: JSON.stringify(force ? { ...body, force: true } : body),
+        headers: { 'Content-Type': 'application/json' },
+      });
 
-    const response = await fetch(WORKER_URL, {
-      method: 'POST',
-      body: JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json' },
-    });
+    let response = await send(false);
+    if (response.status === 409) {
+      const newer = await response.json().catch(() => ({}));
+      const replace = await showNotice({
+        sticker: 'stop',
+        title: 'The cloud has a newer copy',
+        body: `<b>${esc(srv.name || 'This server')}</b> was saved to the cloud ${esc(when(newer.savedAt))} from another
+          device or tab, after this device last saved or synced it. Saving now replaces that copy with this one.<br><br>
+          To look at it first, cancel and use <b>Sync from Cloud</b>: your copy here is kept in <b>History</b>.`,
+        ok: 'Replace it',
+        cancel: 'Cancel',
+        danger: true,
+      });
+      if (!replace) {
+        setBtns(originalText, false);
+        return;
+      }
+      setBtns('Saving...', true);
+      response = await send(true);
+    }
 
     if (response.ok) {
-      srv.cloudSynced = true; // shows "Cloud Linked" in the header
+      // The cloud answers with the time it stored this save (an older cloud-worker just says "Saved")
+      const reply = await response.json().catch(() => ({}));
+      markCloudCopy(srv, reply.savedAt); // also shows "Cloud Linked" in the header
       save();
 
       // Put the plan's link in the address bar right away, so a refresh reopens the shared copy
@@ -99,22 +127,31 @@ export async function syncFromCloud() {
     if (!res.ok) throw new Error('Plan not found in cloud');
 
     const sharedSrv = await res.json();
-    sharedSrv.cloudSynced = true;
-
     const existingIdx = state.servers.findIndex(s => s.id === sharedSrv.id);
+    let label = '✓ Synced!';
     if (existingIdx >= 0) {
-      // Preserve the view-only lock if a viewer syncs to get your latest changes
-      takeVersion(state.servers[existingIdx], 'Before syncing from the cloud');
-      sharedSrv.isViewOnly = state.servers[existingIdx].isViewOnly;
-      keepViewerChoices(state.servers[existingIdx], sharedSrv);
-      state.servers[existingIdx] = sharedSrv;
+      const mine = state.servers[existingIdx];
+      const choice = await chooseCopy(mine, sharedSrv);
+      if (choice === 'cloud') {
+        takeVersion(mine, 'Before syncing from the cloud');
+        state.servers[existingIdx] = fromCloud(sharedSrv, mine);
+      } else if (choice === 'mine-newer') {
+        label = 'Up to date';
+        showToast(
+          "This device has changes that aren't in the cloud yet, so it was kept. Save to Cloud to share them.",
+          false,
+          5000,
+        );
+      } else {
+        label = choice === 'mine' ? 'Kept yours' : 'Up to date';
+      }
     }
 
     window.history.replaceState({}, document.title, window.location.pathname + '?plan=' + srv.id);
     save();
     renderAll();
 
-    setBtn('✓ Synced!', true);
+    setBtn(label, true);
   } catch (err) {
     console.error(err);
     showNotice({
@@ -128,12 +165,64 @@ export async function syncFromCloud() {
   setTimeout(() => setBtn(originalText, false), 2500);
 }
 
-// A view-only copy is replaced by the cloud's each time the link is opened or synced. Keep the choices
-// that are the viewer's own and not part of the plan: which guild is theirs in Daily Messages.
-function keepViewerChoices(old, fresh) {
-  if (fresh.isViewOnly && old.msgGuild && fresh.guilds?.some(g => g.id === old.msgGuild)) {
+// The cloud copy, ready to put in place of `old` (null for someone opening the link the first time).
+// It stays view-only for a viewer and editable for whoever had it editable. A viewer keeps their own
+// choice of guild in Daily Messages, which isn't part of the plan.
+function fromCloud(fresh, old) {
+  fresh.isViewOnly = old ? !!old.isViewOnly : true;
+  if (fresh.isViewOnly && old?.msgGuild && fresh.guilds?.some(g => g.id === old.msgGuild)) {
     fresh.msgGuild = old.msgGuild;
   }
+  markCloudCopy(fresh, fresh.savedAt);
+  delete fresh.savedAt; // kept as cloudSavedAt
+  return fresh;
+}
+
+// When the link is opened or synced and this device already has the server: which copy to keep.
+//   'cloud'       take the cloud copy (nothing here would be lost, or the person chose it)
+//   'mine-newer'  keep this one: it has changes not saved to the cloud, and the cloud has nothing newer
+//   'mine'        keep this one: both changed, and the person chose this device's copy
+//   'keep'        keep this one: it already matches the newest cloud save
+// A view-only copy always takes the cloud's: it can't have changes of its own.
+async function chooseCopy(mine, cloud, beforeAsking = () => {}) {
+  if (mine.isViewOnly) return 'cloud';
+  if (planHash(mine) === planHash(cloud)) return 'cloud'; // the same plan
+  const cloudAt = cloud.savedAt || 0;
+  // Copies from before saves were stamped can't tell which is newer: ask, rather than guess.
+  const tracked = !!mine.cloudHash;
+  // The cloud answered with an older save than this device already has (it can lag a minute): keep it.
+  if (tracked && cloudAt && cloudAt < (mine.cloudSavedAt || 0)) return 'keep';
+  if (tracked && !unsavedToCloud(mine)) return 'cloud'; // unchanged here since the last cloud save
+  if (tracked && cloudAt && cloudAt <= (mine.cloudSavedAt || 0)) return 'mine-newer';
+  beforeAsking();
+  const useCloud = await showNotice({
+    sticker: 'confused',
+    title: 'Two different copies',
+    body: tracked
+      ? `<b>${esc(mine.name || 'This server')}</b> was saved to the cloud ${esc(when(cloudAt))} from another device or
+        tab, and this device also has changes that aren't in the cloud. Which copy do you want here?`
+      : `The cloud copy of <b>${esc(mine.name || 'this server')}</b> is different from the one on this device.
+        Which copy do you want here?`,
+    ok: 'Use the cloud copy',
+    cancel: "Keep this device's",
+  });
+  if (useCloud) {
+    showToast("This device's copy is kept in History if you need it back.", false, 4000);
+    return 'cloud';
+  }
+  return 'mine';
+}
+
+// "today at 9:41 PM", "yesterday at…", "on Dec 9 at…"
+function when(at) {
+  if (!at) return 'recently';
+  const d = new Date(at);
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const day = new Date(d).setHours(0, 0, 0, 0);
+  const today = new Date().setHours(0, 0, 0, 0);
+  if (day === today) return `today at ${time}`;
+  if (today - day === 86400000) return `yesterday at ${time}`;
+  return `on ${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${time}`;
 }
 
 export async function checkUrlForSharedPlan() {
@@ -142,22 +231,27 @@ export async function checkUrlForSharedPlan() {
   if (!planId) return;
 
   try {
-    const res = await fetch(`${WORKER_URL}?plan=${planId}`);
+    const res = await fetch(`${WORKER_URL}?plan=${planId}`, { cache: 'no-store' });
     if (!res.ok) throw new Error('Plan not found');
     const sharedSrv = await res.json();
-    sharedSrv.cloudSynced = true;
-
     const existingIdx = state.servers.findIndex(s => s.id === sharedSrv.id);
     if (existingIdx >= 0) {
-      // The creator already has it in local storage, so keep it editable
-      takeVersion(state.servers[existingIdx], 'Before opening the shared link');
-      sharedSrv.isViewOnly = state.servers[existingIdx].isViewOnly;
-      keepViewerChoices(state.servers[existingIdx], sharedSrv);
-      state.servers[existingIdx] = sharedSrv;
+      const mine = state.servers[existingIdx];
+      // The page isn't drawn yet: show this server behind the question, if there is one.
+      state.activeId = sharedSrv.id;
+      const choice = await chooseCopy(mine, sharedSrv, () => {
+        renderTabs();
+        renderAll();
+      });
+      if (choice === 'cloud') {
+        takeVersion(mine, 'Before opening the shared link');
+        state.servers[existingIdx] = fromCloud(sharedSrv, mine);
+      } else if (choice === 'mine-newer') {
+        showToast("Kept this device's copy: it has changes that aren't in the cloud yet.", false, 5000);
+      }
     } else {
       // It's a new visitor: Lock the UI
-      sharedSrv.isViewOnly = true;
-      state.servers.push(sharedSrv);
+      state.servers.push(fromCloud(sharedSrv, null));
     }
     state.activeId = sharedSrv.id;
     save();

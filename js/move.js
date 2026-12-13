@@ -14,7 +14,7 @@
 // that address instead of the main site (it must be another *.darkwick-accord.pages.dev address).
 
 import { NEW_SITE_URL, OLD_SITE_HOSTS } from './config.js';
-import { state, save } from './state.js';
+import { state, save, dropCloudLink } from './state.js';
 import { esc, showToast } from './ui.js';
 
 const STORE_KEY = 'goc_v3';
@@ -166,7 +166,7 @@ export function showMovedBanner() {
 // ── New site: receiving servers ──────────────────────────────────
 // A server's contents, leaving out what a move or a copy changes by itself (and, with ids, its id and name)
 const content = (s, ids = true) => {
-  const { cloudSynced, ...rest } = s;
+  const { cloudSynced, cloudSavedAt, cloudHash, savedAt, ...rest } = s;
   if (!ids) {
     delete rest.id;
     rest.name = String(rest.name || '').replace(/ \(moved\)$/, '');
@@ -273,12 +273,13 @@ export async function receiveMovedServers() {
       already++;
     } else {
       // Both versions were edited: keep both rather than lose either.
-      state.servers.push({
-        ...s,
-        id: 's' + Date.now() + '_' + Math.random().toString(36).slice(2),
-        name: (s.name || 'Untitled') + ' (moved)',
-        cloudSynced: false,
-      });
+      state.servers.push(
+        dropCloudLink({
+          ...s,
+          id: 's' + Date.now() + '_' + Math.random().toString(36).slice(2),
+          name: (s.name || 'Untitled') + ' (moved)',
+        }),
+      );
       added++;
     }
     seen[s.id] = fp;
