@@ -3,6 +3,12 @@
 Notable changes to Darkwick Accord (formerly the GoC / Ragnarok Planner), newest first.
 The app is updated continuously rather than in numbered releases, so entries are grouped by date.
 
+# 2026-12-16
+
+### Fixed
+- Replaced Mortkranken on Woodlands map with Dionysia
+
+
 ## 2026-12-13
 
 ### Added
