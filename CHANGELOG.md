@@ -8,7 +8,7 @@ The app is updated continuously rather than in numbered releases, so entries are
 ### Changed
 - **The Map view shows the game's own artwork on every map except Forest.** Floating City and Woodlands are new.
 
-# 2026-12-16
+## 2026-12-16
 
 ### Fixed
 - Replaced Mortkranken on Woodlands map with Dionysia
