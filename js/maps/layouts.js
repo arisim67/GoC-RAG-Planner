@@ -5,8 +5,8 @@
 //
 // bg (optional): the map's own artwork, without towns, placed so it lines up with the towns: its
 // top-left corner (x, y) and its width and height (size for square art, or w and h), in the same
-// units. Galaxy, Wetland and Snowfield use the game's own artwork; the others are the screenshots the towns were
-// taken from, with the towns, labels and road lines painted out (so they line up exactly), marked
+// units. Every map but Forest uses the game's own artwork; Forest's is the screenshot the towns were
+// taken from, with the towns, labels and road lines painted out (so it lines up exactly), marked
 // placeholder: true, which shows a note under the map. When the real artwork for one comes in, replace
 // the file, fix x / y / size to line it up, and drop placeholder.
 //
@@ -21,7 +21,7 @@ export const LAYOUTS = {
   poseidon: {
     w: 1933,
     h: 1745,
-    bg: { src: 'images/map/bg/poseidon.webp', x: 0, y: 0, w: 1933, h: 1745, placeholder: true },
+    bg: { src: 'images/map/bg/poseidon.webp', x: -7, y: -123, size: 1939 },
     at: {
       A: [908, 138],
       B: [1366, 190],
@@ -82,7 +82,7 @@ export const LAYOUTS = {
   floating: {
     w: 2000,
     h: 1745,
-    bg: { src: 'images/map/bg/floating.webp', x: 0, y: 0, w: 2000, h: 1745, placeholder: true },
+    bg: { src: 'images/map/bg/floating.webp', x: -8, y: -133, size: 2016 },
     at: {
       C: [1117, 160],
       D: [1582, 175],
@@ -172,7 +172,7 @@ export const LAYOUTS = {
   badlands: {
     w: 1969,
     h: 1720,
-    bg: { src: 'images/map/bg/badlands.webp', x: 0, y: 0, w: 1969, h: 1720, placeholder: true },
+    bg: { src: 'images/map/bg/badlands.webp', x: -4, y: -105, size: 1968 },
     at: {
       K: [1046, 171],
       O: [1635, 297],
@@ -231,7 +231,7 @@ export const LAYOUTS = {
   woodlands: {
     w: 1969,
     h: 1720,
-    bg: { src: 'images/map/bg/woodlands.webp', x: 0, y: 0, w: 1969, h: 1720, placeholder: true },
+    bg: { src: 'images/map/bg/woodlands.webp', x: -34, y: -200, size: 2036 },
     at: {
       B: [729, 155],
       C: [1093, 210],

@@ -3,6 +3,11 @@
 Notable changes to Darkwick Accord (formerly the GoC / Ragnarok Planner), newest first.
 The app is updated continuously rather than in numbered releases, so entries are grouped by date.
 
+## 2026-12-22
+
+### Changed
+- **The Map view shows the game's own artwork on every map except Forest.** Floating City and Woodlands are new.
+
 # 2026-12-16
 
 ### Fixed
