@@ -43,6 +43,19 @@ const startGuilds = (srv, mid) =>
 
 const FONT = 34;
 const PILL_H = 54;
+// The area the map shows when zoomed all the way out: the towns' area, widened to take in all of the
+// artwork when it reaches past it (the game's art is square, with its frame, while the towns' area is
+// the screenshot they were placed on).
+export function mapExtent(layout) {
+  const bg = layout.bg;
+  if (!bg) return { x: 0, y: 0, w: layout.w, h: layout.h };
+  const bw = bg.w ?? bg.size;
+  const bh = bg.h ?? bg.size;
+  const x = Math.min(0, bg.x);
+  const y = Math.min(0, bg.y);
+  return { x, y, w: Math.max(layout.w, bg.x + bw) - x, h: Math.max(layout.h, bg.y + bh) - y };
+}
+
 // Rough text width in viewBox units (the labels are short, so an estimate is plenty).
 const textW = s => s.length * FONT * 0.6;
 
@@ -213,7 +226,8 @@ export function renderMapView(srv, mapData, days) {
       </div>`
     : '';
 
-  const zv = zoomView(srv.id, layout.w, layout.h);
+  const ext = mapExtent(layout);
+  const zv = zoomView(srv.id, ext);
   const onDorms = dormGhouls(srv, mapData);
   const held = {};
   const towns = mapData.kingdoms
@@ -287,8 +301,8 @@ export function renderMapView(srv, mapData, days) {
         <button type="button" data-action="map-zoom" data-dir="out" aria-label="Zoom out" title="Zoom out">${icon('minus')}</button>
         <button type="button" data-action="map-zoom" data-dir="reset" class="map-zoom-fit"${zv.zoomed ? '' : ' hidden'} title="Show the whole map">Fit</button>
       </div>
-      <svg class="map-svg${layout.bg ? ' has-bg' : ''}${zv.zoomed ? ' zoomed' : ''}" viewBox="${zv.viewBox}" data-w="${layout.w}" data-h="${layout.h}" data-srv="${esc(srv.id)}"
-        style="aspect-ratio:${layout.w}/${layout.h}${zv.zoomed ? `;--zs:${zv.scale}` : ''}" role="img"
+      <svg class="map-svg${layout.bg ? ' has-bg' : ''}${zv.zoomed ? ' zoomed' : ''}" viewBox="${zv.viewBox}" data-x="${ext.x}" data-y="${ext.y}" data-w="${ext.w}" data-h="${ext.h}" data-srv="${esc(srv.id)}"
+        style="aspect-ratio:${ext.w}/${ext.h}${zv.zoomed ? `;--zs:${zv.scale}` : ''}" role="img"
         aria-label="${esc(mapData.name)} on day ${day}: who holds each town">
         ${layout.bg ? `<image class="map-bg" href="${layout.bg.src}" x="${layout.bg.x}" y="${layout.bg.y}" width="${layout.bg.w ?? layout.bg.size}" height="${layout.bg.h ?? layout.bg.size}"/>` : ''}
         <g class="map-roads">${roads.join('')}</g>

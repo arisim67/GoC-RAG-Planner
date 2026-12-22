@@ -13,17 +13,31 @@ const state = new Map(); // server id -> { x, y, s } (s = 1 is the whole map)
 
 export const getZoom = srvId => state.get(srvId) || { x: 0, y: 0, s: 1 };
 
+// The whole map, in map units: { x, y, w, h }. It can start left of or above 0 when the artwork reaches
+// past the towns' area (see mapExtent in map-view.js).
+const extentOf = svg => ({
+  x: Number(svg.dataset.x) || 0,
+  y: Number(svg.dataset.y) || 0,
+  w: Number(svg.dataset.w),
+  h: Number(svg.dataset.h),
+});
+
 // The viewBox for a zoom, kept inside the map
-function box(z, W, H) {
-  const w = W / z.s;
-  const h = H / z.s;
-  return { x: Math.min(Math.max(z.x, 0), W - w), y: Math.min(Math.max(z.y, 0), H - h), w, h };
+function box(z, E) {
+  const w = E.w / z.s;
+  const h = E.h / z.s;
+  return {
+    x: Math.min(Math.max(z.x, E.x), E.x + E.w - w),
+    y: Math.min(Math.max(z.y, E.y), E.y + E.h - h),
+    w,
+    h,
+  };
 }
 
 // What the markup of a zoomed map looks like (used by renderMapView and when applying a zoom to the page)
-export function zoomView(srvId, W, H) {
+export function zoomView(srvId, E) {
   const z = getZoom(srvId);
-  const b = box(z, W, H);
+  const b = box(z, E);
   return { viewBox: `${round(b.x)} ${round(b.y)} ${round(b.w)} ${round(b.h)}`, scale: z.s, zoomed: z.s > 1.001 };
 }
 const round = n => Math.round(n * 100) / 100;
@@ -33,13 +47,12 @@ function svgOf(el) {
 }
 
 function apply(svg, srvId, z) {
-  const W = Number(svg.dataset.w);
-  const H = Number(svg.dataset.h);
-  const b = box(z, W, H);
+  const E = extentOf(svg);
+  const b = box(z, E);
   const next = { x: b.x, y: b.y, s: Math.min(Math.max(z.s, 1), MAX) };
   if (next.s <= 1.001) state.delete(srvId);
   else state.set(srvId, next);
-  const v = zoomView(srvId, W, H);
+  const v = zoomView(srvId, E);
   svg.setAttribute('viewBox', v.viewBox);
   svg.style.setProperty('--zs', String(v.scale));
   svg.classList.toggle('zoomed', v.zoomed);
@@ -53,14 +66,13 @@ function apply(svg, srvId, z) {
 
 // Zoom by a factor around a point of the map (a fraction 0-1 across and down the picture)
 function zoomAt(svg, srvId, factor, fx, fy) {
-  const W = Number(svg.dataset.w);
-  const H = Number(svg.dataset.h);
+  const E = extentOf(svg);
   const z = getZoom(srvId);
-  const b = box(z, W, H);
+  const b = box(z, E);
   const s = Math.min(Math.max(z.s * factor, 1), MAX);
   const px = b.x + fx * b.w; // the map point under that spot stays under it
   const py = b.y + fy * b.h;
-  apply(svg, srvId, { x: px - fx * (W / s), y: py - fy * (H / s), s });
+  apply(svg, srvId, { x: px - fx * (E.w / s), y: py - fy * (E.h / s), s });
 }
 
 // The + / - / Fit buttons
@@ -69,7 +81,7 @@ export function zoomButton(btn) {
   if (!svg) return;
   const id = svg.dataset.srv;
   const dir = btn.dataset.dir;
-  if (dir === 'reset') apply(svg, id, { x: 0, y: 0, s: 1 });
+  if (dir === 'reset') apply(svg, id, { x: -Infinity, y: -Infinity, s: 1 });
   else zoomAt(svg, id, dir === 'in' ? BTN_STEP : 1 / BTN_STEP, 0.5, 0.5);
 }
 
@@ -87,16 +99,15 @@ function begin(svg) {
   const pts = [...pointers.values()];
   const id = svg.dataset.srv;
   const z = getZoom(id);
-  const W = Number(svg.dataset.w);
-  const H = Number(svg.dataset.h);
-  const b = box(z, W, H);
+  const E = extentOf(svg);
+  const b = box(z, E);
   const cx = pts.reduce((a, p) => a + p.x, 0) / pts.length;
   const cy = pts.reduce((a, p) => a + p.y, 0) / pts.length;
   g = {
     svg,
     id,
-    W,
-    H,
+    W: E.w,
+    H: E.h,
     z0: { ...z },
     b0: b,
     c0: { x: cx, y: cy },

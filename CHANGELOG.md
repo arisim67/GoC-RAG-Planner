@@ -8,6 +8,9 @@ The app is updated continuously rather than in numbered releases, so entries are
 ### Changed
 - **The Map view shows the game's own artwork on every map except Forest.** Floating City and Woodlands are new.
 
+### Fixed
+- **Zooming all the way out on the Map shows the whole map artwork**, frame included. Before, its top and bottom were cut off.
+
 ## 2026-12-16
 
 ### Fixed
