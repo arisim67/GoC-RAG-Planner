@@ -5,10 +5,9 @@
 //
 // bg (optional): the map's own artwork, without towns, placed so it lines up with the towns: its
 // top-left corner (x, y) and its width and height (size for square art, or w and h), in the same
-// units. Every map but Forest uses the game's own artwork; Forest's is the screenshot the towns were
-// taken from, with the towns, labels and road lines painted out (so it lines up exactly), marked
-// placeholder: true, which shows a note under the map. When the real artwork for one comes in, replace
-// the file, fix x / y / size to line it up, and drop placeholder.
+// units. Every map uses the game's own artwork. A new map can start with a stand-in instead, such as a
+// screenshot with the towns painted out, marked placeholder: true, which shows a note under the map;
+// when the real artwork comes in, replace the file, fix x / y / size to line it up, and drop placeholder.
 //
 // Taken from screenshots of the in-game maps. Where a dorm has since been replaced by Dionysia, it
 // takes the old dorm's spot and roads:
@@ -115,7 +114,7 @@ export const LAYOUTS = {
   forest: {
     w: 1969,
     h: 1720,
-    bg: { src: 'images/map/bg/forest.webp', x: 0, y: 0, w: 1969, h: 1720, placeholder: true },
+    bg: { src: 'images/map/bg/forest.webp', x: 1, y: -131, size: 1966 },
     at: {
       Mortkranken: [1487, 156],
       D: [879, 224],
